@@ -231,7 +231,13 @@ async function flush(){
   }
   saveQ();
 }
+async function undoRedo(k){
+  if (!confirm(k === 'undo' ? 'Bilgisayardaki son işlem geri alınsın mı?\n(Telefondan ya da bilgisayardan yapılan son kayıt değişikliği geri alınır.)' : 'Geri alınan son işlem yinelensin mi?')) return;
+  try { await send('sys/' + k, {}); toast(k === 'undo' ? 'Geri alma isteği bilgisayara iletiliyor' : 'Yineleme isteği bilgisayara iletiliyor'); } catch(e){ toast(e.message); }
+}
 function opLabel(op, b){
+  if (op === 'sys/undo') return 'Geri al (son işlem)';
+  if (op === 'sys/redo') return 'Yinele';
   const t = {'job/save':'İş / duruşma: ' + (b.title || ''), 'job/done':'Yapıldı / sonuç', 'job/delete':'İş silme', 'icra/save':'İcra: ' + (b.office || '') + ' ' + (b.no || ''), 'icra/tahsilat':'Tahsilat ' + (b.amount || '') + ' TL', 'icra/tahsilat/delete':'Tahsilat silme',
     'icra/tahsilat/transfer':'Tahsilat aktarımı', 'icra/flow':'İcra adımı: ' + (b.label || b.action || ''), 'icra/islem':'İcra işlemi: ' + (b.type || ''), 'icra/islem/delete':'İcra işlemi silme', 'icra/haciz':'Haciz: ' + (b.type || ''), 'icra/haciz/delete':'Haciz silme', 'icra/delete':'İcra dosyası silme', 'job/attach':'Dosya: ' + (b.name || ''), 'icra/close':'İcra dosyası kapatma', 'maas/save':'Maaş haczi: ' + (b.person || ''), 'client/save':'Müvekkil: ' + (b.name || ''),
     'case/save':'Dosya: ' + (b.court || '') + ' ' + (b.esas || ''), 'move/save':(b.type || 'Hareket') + ' ' + (b.amount || '') + ' TL', 'move/delete':'Hareket silme', 'entry/save':(b.type || '') + ': ' + (b.category || '') + ' ' + (b.amount || '') + ' TL', 'entry/delete':'Kasa kaydı silme'}[op];
@@ -366,7 +372,7 @@ function render(){
   if (!D) return;
   const title = {home:'Ana Sayfa', jobs:'İşler', cal:'Duruşma / Arabuluculuk', icra:'İcra', cli:'Müvekkiller', kasa:'Kasa'}[tab];
   const pq = Q.filter(q => !q.done).length;
-  let h = '<header><h1>' + title + '<small>bilgisayar verisi: ' + esc(D.now) + (pq ? ' · ' + pq + ' işlem bekliyor' : '') + '</small></h1><button class="hb" onclick="setupView()">⚙︎</button><button class="hb" onclick="load()">⟳</button></header><main id="main"></main>';
+  let h = '<header><h1>' + title + '<small>bilgisayar verisi: ' + esc(D.now) + (pq ? ' · ' + pq + ' işlem bekliyor' : '') + '</small></h1><button class="hb" title="Geri al" onclick="undoRedo(\'undo\')">↶</button><button class="hb" title="Yinele" onclick="undoRedo(\'redo\')">↷</button><button class="hb" onclick="setupView()">⚙︎</button><button class="hb" onclick="load()">⟳</button></header><main id="main"></main>';
   h += '<nav class="tabs">' + TABS.map(t => '<button class="' + (t[0] === tab ? 'on' : '') + '" onclick="go(\'' + t[0] + '\')"><svg viewBox="0 0 24 24">' + ICONS[t[0]] + '</svg>' + t[1] + '</button>').join('') + '</nav>';
   h += '<button class="fab" onclick="fab()">+</button>';
   const y = window.scrollY;
@@ -817,10 +823,10 @@ function icraView(id){
     (f.alarms.length ? '<div style="margin-top:8px">' + f.alarms.map(a => '<div class="' + (a.sev === 'r' ? 'rt' : 'ot') + '">● ' + esc(a.text) + '</div>').join('') + '</div>' : '') + '</div>';
   { const m2 = c => ((c || 0) / 100).toLocaleString('tr-TR', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' TL', H = f.hesap, rw = (k, v, n, b) => '<tr' + (b ? ' style="background:#F6F0F0"' : '') + '><td style="padding:6px 8px;border-bottom:1px solid #EFEDE9;' + (b ? 'font-weight:700' : '') + '">' + k + (n ? '<div class="mu" style="font-size:11px">' + n + '</div>' : '') + '</td><td style="padding:6px 8px;border-bottom:1px solid #EFEDE9;text-align:right;white-space:nowrap;' + (b ? 'font-weight:700;color:#6B1E2E' : '') + '">' + v + '</td></tr>';
     let t = '';
-    if (H) { const top = H.kes + H.faiz + H.vek + H.masraf + H.harc;
-      t = rw('Takipte Kesinleşen Miktar', m2(H.kes)) + rw('İcrada İşleyen Faiz', m2(H.faiz)) + rw('Masraf Toplamı', m2(H.masraf)) + rw('Tahsil Harcı', m2(H.harc)) + rw('Vekalet Ücreti', m2(H.vek)) + rw('Toplam Alacak', m2(top), '', 1) + rw('Yatan Para', m2(H.yatan)) + rw('Bakiye Borç', m2(top - H.yatan), '', 1); }
+    if (H) { const gn = Math.max(0, -days(H.date)), ek = Math.round((H.gf || 0) * gn), fz = H.faiz + ek, top = H.kes + fz + H.vek + H.masraf + H.harc;
+      t = rw('Takipte Kesinleşen Miktar', m2(H.kes)) + rw('İcrada İşleyen Faiz', m2(fz), ek > 0 ? 'UYAP ' + fd(H.date) + ': ' + m2(H.faiz) + ' + ' + gn + ' gün × ' + m2(Math.round(H.gf)) : '') + rw('Masraf Toplamı', m2(H.masraf)) + rw('Tahsil Harcı', m2(H.harc)) + rw('Vekalet Ücreti', m2(H.vek)) + rw('Toplam Alacak', m2(top), '', 1) + rw('Yatan Para', m2(H.yatan)) + rw('Bakiye Borç (bugün)', m2(top - H.yatan), '', 1); }
     else t = rw('Takipte Kesinleşen Miktar', f.amount ? m2(f.amount) : '—', 'takip talebindeki toplam') + rw('İcrada İşleyen Faiz', '—', 'UYAP hesabı girilmedi') + rw('Masraf Toplamı', '—') + rw('Tahsil Harcı', m2(f.harcT || 0), 'tahmini ' + esc(f.harcAd || '')) + rw('Vekalet Ücreti', m2(f.vekT || 0), 'tahmini – AAÜT 2026-2027') + rw('Toplam (faiz + masraf hariç)', m2((f.amount || 0) + (f.harcT || 0) + (f.vekT || 0)), '', 1);
-    h += '<div class="card"><div class="tp"><b style="color:#6B1E2E">DOSYA HESABI</b><span class="dt">' + (H ? esc(H.source) + ' · ' + fd(H.date) : 'tahmini') + '</span></div><table style="width:100%;border-collapse:collapse;margin-top:6px;font-size:14px">' + t + '</table></div>'; }
+    h += '<div class="card"><div class="tp"><b style="color:#6B1E2E">GÜNCEL KAPAK HESABI</b><span class="dt">' + (H ? 'bugün · esas ' + esc(H.source) + ' ' + fd(H.date) : 'tahmini') + '</span></div><table style="width:100%;border-collapse:collapse;margin-top:6px;font-size:14px">' + t + '</table></div>'; }
   if (f.stage !== 'Kapandı') {
     const fj = (f.fjobs || []).slice().sort((a, b) => (a.date || '9').localeCompare(b.date || '9'));
     if ((f.debtors || []).length > 1) h += '<div class="card"><div class="mu">Borçlular (' + f.debtors.length + ') – süreçler ayrı</div>' + f.debtors.map(d => '<div style="margin-top:8px"><b>' + esc(d.name) + '</b> <span class="mu">· ' + esc(d.stage || '') + '</span><br><span style="color:#6B1E2E">' + esc(d.flowTitle || '') + '</span>' +
@@ -1033,7 +1039,7 @@ function entryForm(id, type){
 document.addEventListener('visibilitychange', () => { if (!document.hidden && D) load(true); });
 setInterval(() => { if (!document.hidden && D) load(true); }, 60000);
 /* Ana ekrana eklenmiş uygulama eski sürümü önbellekten açarsa yeni sürümü kendisi yükler */
-const APP_VER = '58';
+const APP_VER = '61';
 (async () => { try {
   const t = await (await fetch(location.pathname + '?ts=' + Date.now(), {cache: 'no-store'})).text();
   const m = t.match(/const APP_VER = '(\d+)'/);

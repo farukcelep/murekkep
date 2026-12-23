@@ -39,7 +39,7 @@ h3{font-size:12px;color:var(--mu);text-transform:uppercase;letter-spacing:.5px;m
 .pdfb{position:absolute;top:8px;right:8px;border:1px solid var(--ln);background:#faf8f6;color:#582a2a;border-radius:8px;font:500 11px 'GothamApp',-apple-system,sans-serif;padding:4px 8px}
 #pv{position:fixed;inset:0;background:#fff;z-index:9999;overflow:auto;-webkit-overflow-scrolling:touch}
 #pv .pvbar{position:sticky;top:0;display:flex;gap:8px;justify-content:space-between;align-items:center;padding:calc(env(safe-area-inset-top) + 8px) 12px 8px;background:#582a2a;color:#fff}
-#pv .pvbar button{background:#fff;color:#582a2a;border:0;border-radius:9px;padding:8px 12px;font-weight:700}
+#pv .pvbar button:disabled,.btn:disabled{opacity:.5}#pv .pvbar button{background:#fff;color:#582a2a;border:0;border-radius:9px;padding:8px 12px;font-weight:700}
 #pv .pvb{padding:14px 16px 40px;font-size:13px;color:#1f2328}
 #pv h1{font-size:18px;color:#582a2a;margin:4px 0}#pv h2{font-size:14px;color:#582a2a;border-bottom:2px solid #582a2a;padding-bottom:4px;margin:18px 0 6px}
 #pv table{width:100%;border-collapse:collapse;font-size:12px}#pv th{text-align:left;font-size:10px;color:#6c7278;text-transform:uppercase;border-bottom:1px solid #e4e2df;padding:5px 4px}#pv td{border-bottom:1px solid #f0eeeb;padding:6px 4px;vertical-align:top}
@@ -238,7 +238,6 @@ async function undoRedo(k){
 function opLabel(op, b){
   if (op === 'sys/undo') return 'Geri al (son işlem)';
   if (op === 'sys/redo') return 'Yinele';
-  if (op === 'icra/rapor') return 'Rapor: ' + (b.name || '') + (b.client ? ' – müvekkile' : ' – ofis içi') + (b.word ? ' (Word)' : ' (PDF)');
   const t = {'job/save':'İş / duruşma: ' + (b.title || ''), 'job/done':'Yapıldı / sonuç', 'job/delete':'İş silme', 'icra/save':'İcra: ' + (b.office || '') + ' ' + (b.no || ''), 'icra/tahsilat':'Tahsilat ' + (b.amount || '') + ' TL', 'icra/tahsilat/delete':'Tahsilat silme',
     'icra/tahsilat/transfer':'Tahsilat aktarımı', 'icra/flow':'İcra adımı: ' + (b.label || b.action || ''), 'icra/islem':'İcra işlemi: ' + (b.type || ''), 'icra/islem/delete':'İcra işlemi silme', 'icra/haciz':'Haciz: ' + (b.type || ''), 'icra/haciz/delete':'Haciz silme', 'icra/delete':'İcra dosyası silme', 'job/attach':'Dosya: ' + (b.name || ''), 'icra/close':'İcra dosyası kapatma', 'maas/save':'Maaş haczi: ' + (b.person || ''), 'client/save':'Müvekkil: ' + (b.name || ''),
     'case/save':'Dosya: ' + (b.court || '') + ' ' + (b.esas || ''), 'move/save':(b.type || 'Hareket') + ' ' + (b.amount || '') + ' TL', 'move/delete':'Hareket silme', 'entry/save':(b.type || '') + ': ' + (b.category || '') + ' ' + (b.amount || '') + ' TL', 'entry/delete':'Kasa kaydı silme'}[op];
@@ -473,10 +472,10 @@ function pdfList(kind, who){
     else [['Günü geçen / acil', l.filter(w => w.late)], ['7 gün içinde', l.filter(w => w.week)], ['Daha sonra', l.filter(w => !w.late && !w.week)]].forEach(x => b += '<h2>' + x[0] + ' (' + x[1].length + ')</h2>' + icraWorkRows(x[1]));
     if (who) t += ' – ' + who;
     const pv = document.createElement('div'); pv.id = 'pv';
-    pv.innerHTML = '<div class="pvbar"><button onclick="document.getElementById(\'pv\').remove()">‹ Kapat</button><b>' + t + '</b><button onclick="window.print()">Yazdır / PDF</button></div>' +
+    pv.innerHTML = '<div class="pvbar"><button onclick="document.getElementById(\'pv\').remove()">‹ Kapat</button><b>' + t + '</b><button id="pvs" disabled>Hazırlanıyor…</button></div>' +
       '<div class="pvb"><h1>' + t.toLocaleUpperCase('tr') + '</h1><div class="mu">' + fd(iso(today())) + ' itibarıyla · ' + l.length + ' iş · bilgisayar verisi: ' + esc(D.now) + ' · Mürekkep Hukuk Bürosu</div>' + b + '</div>';
     const old = document.getElementById('pv'); if (old) old.remove();
-    document.body.appendChild(pv); return;
+    document.body.appendChild(pv); pvPdf(pv, t); return;
   }
   const wf = j => !who || (j.assignee || 'Faruk') === who;
   const open = D.jobs.filter(j => !j.done && j.kind !== 'TAKVIM' && j.kind !== 'ARABULUCULUK' && !icT(j) && wf(j));
@@ -497,79 +496,136 @@ function pdfList(kind, who){
     if (!l.length) b = '<p class="mu">Önümüzdeki 7 günde kayıt yok.</p>'; }
   if (who) t += ' – ' + who;
   const pv = document.createElement('div'); pv.id = 'pv';
-  pv.innerHTML = '<div class="pvbar"><button onclick="document.getElementById(\'pv\').remove()">‹ Kapat</button><b>' + t + '</b><button onclick="window.print()">Yazdır / PDF</button></div>' +
+  pv.innerHTML = '<div class="pvbar"><button onclick="document.getElementById(\'pv\').remove()">‹ Kapat</button><b>' + t + '</b><button id="pvs" disabled>Hazırlanıyor…</button></div>' +
     '<div class="pvb"><h1>' + t.toLocaleUpperCase('tr') + '</h1><div class="mu">' + fd(iso(today())) + ' itibarıyla · bilgisayar verisi: ' + esc(D.now) + ' · Mürekkep Hukuk Bürosu</div>' + b + '</div>';
   const old = document.getElementById('pv'); if (old) old.remove();
-  document.body.appendChild(pv);
+  document.body.appendChild(pv); pvPdf(pv, t);
 }
 
-/* ---------- raporlar: Ofis İçi / Müvekkile (metin bilgisayardan hazır gelir: raporlar.json; PDF / Word'ü bilgisayar üretir) */
-let RP = null, RPF = null;
-async function readBlob(rel){
-  let r;
-  try { r = await graph('/me/drive/root:/' + encPath(rel) + ':/content'); if (r.ok) return await r.blob(); if (r.status === 404) return null; }
-  catch(e){ if (e.message === 'Giriş gerekli') throw e; }
-  const m = await graph('/me/drive/root:/' + encPath(rel) + '?$select=id,@microsoft.graph.downloadUrl');
-  if (!m.ok) return null;
-  const r2 = await fetch((await m.json())['@microsoft.graph.downloadUrl']);
-  return r2.ok ? await r2.blob() : null;
+/* ---------- PDF: telefonun kendisi üretir (pdf.js = pdfmake + yazı tipi), bilgisayar gerekmez */
+let pdfLib = null;
+function loadJs(src, sri){ return new Promise((ok, no) => { const e = document.createElement('script'); e.src = src; if (sri) { e.integrity = sri; e.crossOrigin = 'anonymous'; } e.onload = ok; e.onerror = () => { e.remove(); no(new Error('PDF bileşeni yüklenemedi, internet bağlantısını kontrol edin')); }; document.head.appendChild(e); }); }
+function pdfHazirla(){
+  if (!pdfLib) pdfLib = (async () => {
+    try { await loadJs('pdf.js?v=1'); if (!window.pdfMake || !window.MK_PDF) throw 0; pdfMake.vfs = MK_PDF.vfs; }
+    catch(e){ const cdn = 'https://cdn.jsdelivr.net/npm/pdfmake@0.2.20/build/';
+      await loadJs(cdn + 'pdfmake.min.js', 'sha384-G23ofMOEI98f9UnroUBjDi6Ll55Y5E6bOX4VAMJo0nIbuQRIxzn0g4athUOb58zs');
+      await loadJs(cdn + 'vfs_fonts.js', 'sha384-pv+tpy6KGI5sKXJDf7oGPdvyVNKYXfAmDYpZ3r3PNP0d13PJQ6YMiiAEndd5sU15'); }
+    pdfMake.fonts = {R: {normal: 'Roboto-Regular.ttf', bold: 'Roboto-Medium.ttf', italics: 'Roboto-Regular.ttf', bolditalics: 'Roboto-Medium.ttf'}};
+  })().catch(e => { pdfLib = null; throw e; });
+  return pdfLib;
 }
+const pdfTx = t => t.normalize('NFC').replace(/\s*→\s*/g, ' › ').replace(/←/g, '‹').replace(/●/g, '•').replace(/[ \t\r\n\f]+/g, ' ');
+const PDFC = {m: '#666666', mu: '#6c7278', dt: '#6c7278', al: '#444444', red: '#b2323e', rt: '#b2323e', or: '#b55d0e', ot: '#b55d0e'};
+/* HTML hücresini / paragrafını renk ve kalınlığı koruyarak pdfmake metnine çevirir */
+function pdfRuns(node, st0){
+  const out = [];
+  (function walk(n, st1){
+    for (const c of n.childNodes) {
+      if (c.nodeType === 3) { const t = pdfTx(c.nodeValue); if (t && !(t === ' ' && (!out.length || /\n$/.test(out[out.length - 1].text)))) out.push(Object.assign({text: t}, st1)); continue; }
+      if (c.nodeType !== 1) continue;
+      if (c.tagName === 'BR') { out.push({text: '\n'}); continue; }
+      const s2 = Object.assign({}, st1); if (/^(B|STRONG)$/.test(c.tagName)) s2.bold = true;
+      for (const k of c.classList) { if (PDFC[k]) s2.color = PDFC[k]; if (k === 'red' || k === 'or') s2.bold = true; }
+      const blk = /^(DIV|P)$/.test(c.tagName); if (blk && out.length && !/\n$/.test(out[out.length - 1].text)) out.push({text: '\n'});
+      walk(c, s2);
+    }
+  })(node, st0 || {});
+  while (out.length && /^\s*$/.test(out[out.length - 1].text)) out.pop();
+  return out.length ? out : [{text: ' '}];
+}
+function pdfTable(tb){
+  const hd = [...tb.querySelectorAll('thead th')], n = hd.length, ofis = n > 7;
+  const w = ofis ? [18, 74, 84, 54, 56, 60, '*', 122, 108] : [20, 80, 88, 60, 66, '*', 196];
+  const body = [hd.map(h => ({text: pdfTx(h.textContent), bold: true, color: '#ffffff', fillColor: '#582a2a'}))], first = [0];
+  for (const tr of tb.querySelectorAll('tbody tr')) {
+    const td = [...tr.children], row = [], grp = td.length === n; first.push(grp ? 1 : 0);
+    if (!grp) row.push({text: ''});
+    td.forEach(c => row.push({text: pdfRuns(c), alignment: c.classList.contains('gn') ? 'center' : c.classList.contains('r') ? 'right' : 'left'}));
+    body.push(row);
+  }
+  return {table: {headerRows: 1, dontBreakRows: true, widths: w.length === n ? w : Array(n).fill('*'), body: body}, fontSize: ofis ? 7 : 7.8, lineHeight: 1.12, margin: [0, 8, 0, 0],
+    layout: {hLineWidth: () => .5, vLineWidth: () => .5, vLineColor: () => '#cccccc', hLineColor: () => '#cccccc', paddingLeft: () => 4, paddingRight: () => 4, paddingTop: () => 3.5, paddingBottom: () => 3.5}};
+}
+function pdfBand(title, sub, logo){
+  return {table: {widths: logo ? [40, '*'] : ['*'], body: [(logo ? [{image: 'logo', width: 30, margin: [8, 7, 0, 7], fillColor: '#582a2a'}] : []).concat([{stack: [{text: pdfTx(title), fontSize: 14, bold: true, color: '#ffffff'}, {text: pdfTx(sub), fontSize: 8.5, color: '#eadfdf', margin: [0, 2, 0, 0]}], margin: [8, 9, 8, 7], fillColor: '#582a2a'}])]}, layout: 'noBorders', margin: [0, 0, 0, 8]};
+}
+async function pdfFile(ad, title, sub, el, land, alt){
+  await pdfHazirla();
+  const logo = window.MK_PDF && MK_PDF.logo, c = [pdfBand(title, sub, logo)];
+  for (const e of el.children) {
+    if (e.tagName === 'TABLE') c.push(pdfTable(e));
+    else if (e.tagName === 'H2') c.push({text: pdfTx(e.textContent), fontSize: 11.5, bold: true, color: '#582a2a', margin: [0, 10, 0, 4], headlineLevel: 1});
+    else if (e.classList.contains('pr')) c.push({unbreakable: e.textContent.length < 1500, margin: [0, 0, 0, 0], stack: [{text: pdfRuns(e), fontSize: 9, margin: [0, 4, 0, 4]}, {canvas: [{type: 'line', x1: 0, y1: 0, x2: 531, y2: 0, lineWidth: .5, lineColor: '#e4e2df'}]}]});
+    else c.push({text: pdfRuns(e), fontSize: 9, lineHeight: 1.25, margin: [0, 0, 0, 2]});
+  }
+  const doc = {pageSize: 'A4', pageOrientation: land ? 'landscape' : 'portrait', pageMargins: land ? [28, 26, 28, 32] : [32, 30, 32, 36], info: {title: ad, author: 'Mürekkep Hukuk Bürosu'}, content: c, images: logo ? {logo: logo} : {}, defaultStyle: {font: 'R', fontSize: 9, color: '#1f2328'},
+    pageBreakBefore: (n, fol) => n.headlineLevel === 1 && fol.length === 0,
+    footer: (p, t) => ({columns: [{text: alt}, {text: p + ' / ' + t, alignment: 'right'}], fontSize: 7.5, color: '#6c7278', margin: [land ? 28 : 32, 10, land ? 28 : 32, 0]})};
+  const blob = await new Promise((ok, no) => { try { const g = pdfMake.createPdf(doc); g.getBlob(ok); } catch(e){ no(e); } });
+  return new File([blob], ad + '.pdf', {type: 'application/pdf'});
+}
+/* Paylaş penceresi; desteklenmiyorsa indirir. Dosya önceden hazır olmalı (iPhone dokunma anında ister). */
+function paylas(f){
+  if (navigator.canShare && navigator.canShare({files: [f]})) { navigator.share({files: [f]}).catch(e => { if (e.name !== 'AbortError') toast('Paylaşılamadı: ' + e.message); }); return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+const dosyaAdi = s => s.replace(/[\\/:*?"<>|]/g, ' ').replace(/\s+/g, ' ').slice(0, 90).trim();
+/* Önizleme ekranının PDF düğmesi (iş ve duruşma listeleri) */
+async function pvPdf(pv, t){
+  const b = pv.querySelector('#pvs'), src = pv.querySelector('.pvb'), kop = src.cloneNode(true), sub = kop.querySelector('.mu'); const h1 = kop.querySelector('h1'); if (h1) h1.remove(); if (sub) sub.remove();
+  try { await sleep(50); const f = await pdfFile(dosyaAdi(t + ' - ' + fd(iso(today()))), t.toLocaleUpperCase('tr'), sub ? sub.textContent : '', kop, false, 'Mürekkep Hukuk Bürosu'); b.textContent = 'PDF paylaş'; b.disabled = false; b.onclick = () => paylas(f); }
+  catch(e){ b.textContent = 'PDF yapılamadı'; toast(e.message || 'PDF yapılamadı'); }
+}
+
+/* ---------- raporlar: Ofis İçi / Müvekkile (metin raporlar.json'dan; PDF ve Word telefonda üretilir) */
+let RP = null, RPN = 0;
 async function raporForm(key){
   const s = openSheet('Rapor Hazırla', '<div class="card" id="rpb"><div class="mu">Raporlar okunuyor…</div></div>');
-  const box = s.querySelector('#rpb');
+  const box = s.querySelector('#rpb'); pdfHazirla().catch(() => {});
   try { const t = await readFile(PATH + '/raporlar.json', true); RP = t ? JSON.parse(t) : null; } catch(e){ if (!RP) { box.innerHTML = '<div class="rt">Raporlar okunamadı: ' + esc(e.message) + '</div>'; return; } }
-  if (!RP) { box.innerHTML = '<div class="rt">Bilgisayardaki programın v104 veya üstü olması gerekiyor. Programı kapatıp yeniden açın, sonra tekrar deneyin.</div>'; return; }
+  if (!RP) { box.innerHTML = '<div class="rt">Rapor verisi bulunamadı. Bilgisayardaki programı (v104) bir kez açın, sonra tekrar deneyin.</div>'; return; }
   const own = (RP.list.find(x => x.key === key) || RP.list.find(x => up(x.key) === up(key)) || {}).key || '';
   box.innerHTML = F.sel('rpk', 'Müvekkil', [['', 'Seçin…']].concat(RP.list.map(x => [x.key, x.name + ' (' + x.n + ' dosya)'])), own) +
     F.sel('rpt', 'Rapor türü', [['c', 'Müvekkile gönderilecek'], ['o', 'Ofis içi']], 'c') +
-    '<button class="btn" id="rpp" style="margin-top:14px">PDF hazırla ve paylaş</button><button class="btn sec" id="rpw">Word hazırla ve paylaş</button><button class="btn sec" id="rpg">Ekranda göster</button>' +
-    '<div id="rps" class="mu" style="margin-top:12px">PDF ve Word için bilgisayarda MÜREKKEP SERVER açık olmalı. Ekranda gösterme bilgisayar kapalıyken de çalışır (hazırlanma: ' + esc(RP.now) + ').</div>';
-  const pick = () => { const x = RP.list.find(y => y.key === box.querySelector('#rpk').value), t = box.querySelector('#rpt').value;
-    if (!x) { toast('Müvekkil seçin'); return null; }
-    if (!x[t]) { toast('Müvekkile raporu için tek müvekkil seçin'); return null; }
-    return {x: x, t: t}; };
-  box.querySelector('#rpg').onclick = () => { const p = pick(); if (p) raporGoster(p.x, p.t); };
-  box.querySelector('#rpp').onclick = () => { const p = pick(); if (p) raporIste(box, p.x, p.t === 'c', false); };
-  box.querySelector('#rpw').onclick = () => { const p = pick(); if (p) raporIste(box, p.x, p.t === 'c', true); };
+    '<button class="btn gr" id="rpp" style="margin-top:14px" disabled>PDF paylaş / kaydet</button><button class="btn sec" id="rpw" disabled>Word paylaş / kaydet</button><button class="btn sec" id="rpg" disabled>Ekranda göster</button>' +
+    '<div id="rps" class="mu" style="margin-top:12px"></div><div class="mu" style="margin-top:6px">Bilgisayarın açık olması gerekmez. Bilgiler: ' + esc(RP.now) + '</div>';
+  const q = i => box.querySelector(i), say = (m, c) => { q('#rps').className = c || 'mu'; q('#rps').textContent = m; };
+  const upd = async () => {
+    const no = ++RPN, x = RP.list.find(y => y.key === q('#rpk').value), t = q('#rpt').value, bs = [q('#rpp'), q('#rpw'), q('#rpg')];
+    bs.forEach(b => b.disabled = true);
+    if (!x) return say('Müvekkil seçin.');
+    if (!x[t]) return say('Müvekkile raporu için tek müvekkil seçin.', 'rt');
+    q('#rpw').disabled = q('#rpg').disabled = false;
+    q('#rpw').onclick = () => paylas(raporWord(x, t)); q('#rpg').onclick = () => raporGoster(x, t);
+    say('PDF hazırlanıyor…'); await sleep(60);
+    try { const f = await raporPdf(x, t); if (no !== RPN || !box.isConnected) return; q('#rpp').onclick = () => paylas(f); q('#rpp').disabled = false; say('✓ PDF hazır', 'gt'); }
+    catch(e){ if (no === RPN) say('PDF yapılamadı: ' + (e.message || e), 'rt'); }
+  };
+  q('#rpk').onchange = q('#rpt').onchange = upd; upd();
+}
+const raporAd = (x, t) => dosyaAdi((t === 'c' ? 'İcra Durum Raporu - ' : 'Ofis İçi İcra Listesi - ') + x.name + ' - ' + RP.now.slice(0, 10));
+let RPC = {};
+async function raporPdf(x, t){
+  const k = RP.now + '|' + x.key + '|' + t; if (RPC.k === k) return RPC.f;
+  const el = document.createElement('div'); el.innerHTML = x[t].html;
+  const f = await pdfFile(raporAd(x, t), x[t].title, x[t].sub, el, true, 'Hazırlanma: ' + RP.now); RPC = {k: k, f: f}; return f;
+}
+function raporWord(x, t){
+  const r = x[t], h = '\uFEFF<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>' + esc(r.title) + '</title><!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom></w:WordDocument></xml><![endif]-->' +
+    '<style>@page Section1{size:841.9pt 595.3pt;mso-page-orientation:landscape;margin:28pt}div.Section1{page:Section1}body{font-family:"Times New Roman";font-size:10pt}h1{font-size:14pt;margin:0 0 2pt}p.sub{font-size:9.5pt;color:#555;margin:0 0 8pt}' + RP.css + '</style></head><body><div class="Section1"><h1>' + esc(r.title) + '</h1><p class="sub">' + esc(r.sub) + '</p>' + r.html + '<p class="sub">Hazırlanma: ' + esc(RP.now) + '</p></div></body></html>';
+  return new File([h], raporAd(x, t) + '.doc', {type: 'application/msword'});
 }
 function raporGoster(x, t){
   const r = x[t], css = RP.css.replace(/(^|\})([^{}]+)\{/g, (m, a, sel) => a + sel.split(',').map(q => '#pv .rp ' + q.trim()).join(',') + '{');
   const old = document.getElementById('pv'); if (old) old.remove();
   const pv = document.createElement('div'); pv.id = 'pv';
-  pv.innerHTML = '<style>' + css + '#pv .rp th{text-transform:none;letter-spacing:0}#pv .rp .sc{overflow-x:auto;-webkit-overflow-scrolling:touch}#pv .rp table.st{min-width:1000px}@media print{#pv .rp .sc{overflow:visible}#pv .rp table.st{min-width:0}#pv .rp table.st tr{page-break-inside:auto}#pv .rp table.st td:not(.gn){page-break-inside:avoid}#pv .rp table.st td.gn{vertical-align:top}@page{size:A4 landscape;margin:9mm}}</style>' +
-    '<div class="pvbar"><button onclick="document.getElementById(\'pv\').remove()">‹ Kapat</button><b>' + esc(x.name) + '</b><button onclick="window.print()">Yazdır / PDF</button></div>' +
+  pv.innerHTML = '<style>' + css + '#pv .rp th{text-transform:none;letter-spacing:0}#pv .rp .sc{overflow-x:auto;-webkit-overflow-scrolling:touch}#pv .rp table.st{min-width:1000px}</style>' +
+    '<div class="pvbar"><button onclick="document.getElementById(\'pv\').remove()">‹ Kapat</button><b>' + esc(x.name) + '</b><button id="pvs" disabled>Hazırlanıyor…</button></div>' +
     '<div class="pvb rp"><h1>' + esc(r.title) + '</h1><div class="mu">' + esc(r.sub) + '</div><div class="sc">' + r.html + '</div><div class="mu" style="margin-top:12px">Hazırlanma: ' + esc(RP.now) + '</div></div>';
   document.body.appendChild(pv);
-}
-async function raporIste(box, x, client, word){
-  const st1 = box.querySelector('#rps'), bs = box.querySelectorAll('button'), token = uuid(), ext = word ? '.doc' : '.pdf', rel = PATH + '/raporlar/' + token;
-  const say = (m, c) => { st1.className = c || 'mu'; st1.textContent = m; };
-  bs.forEach(b => b.disabled = true); RPF = null;
-  const done = () => bs.forEach(b => b.disabled = false);
-  try {
-    const pr = send('icra/rapor', {key: x.key, name: x.name, client: client, word: word, token: token}), opId = Q[Q.length - 1].opId; await pr;
-    say('İstek bilgisayara iletildi, hazırlanıyor… (genelde 1 dakika içinde)');
-    for (let i = 0; i < 60; i++) {
-      await sleep(4000);
-      if (!box.isConnected) return;
-      const b = await readBlob(rel + ext).catch(() => null);
-      if (b && b.size > 500) { raporHazir(st1, b, x, client, word); done(); return; }
-      if (i % 3 === 2) {
-        const er = await readFile1(rel + '.txt').catch(() => null); if (er) { say(er, 'rt'); done(); return; }
-        try { const rt = JSON.parse(await readFile1(PATH + '/sonuclar.json') || '{}'), z = (rt.results || []).find(q => q.opId === opId); if (z && !z.ok) { say(/Bilinmeyen/.test(z.msg) ? 'Bilgisayardaki program eski sürüm: kapatıp yeniden açın (v104 gerekli).' : z.msg, 'rt'); done(); return; } } catch(e){}
-      }
-    }
-    say('Bilgisayardan yanıt gelmedi. MÜREKKEP SERVER açık ve OneDrive bağlı mı kontrol edin; bu arada "Ekranda göster" kullanılabilir.', 'rt');
-  } catch(e){ say(e.message, 'rt'); }
-  done();
-}
-function raporHazir(st1, blob, x, client, word){
-  const ad = (client ? 'İcra Durum Raporu - ' : 'Ofis İçi İcra Listesi - ') + x.name.replace(/[\\/:*?"<>|]/g, ' ').slice(0, 60).trim() + ' - ' + fd(iso(today())) + (word ? '.doc' : '.pdf');
-  RPF = new File([blob], ad, {type: word ? 'application/msword' : 'application/pdf'});
-  const can = navigator.canShare && navigator.canShare({files: [RPF]});
-  st1.className = ''; st1.innerHTML = '<div class="gt">✓ ' + esc(ad) + ' hazır</div>' + (can ? '<button class="btn gr" id="rpsh">Paylaş / Kaydet</button>' : '<a class="btn gr" style="display:block;text-align:center;text-decoration:none" id="rpdl">Dosyayı indir</a>');
-  if (can) st1.querySelector('#rpsh').onclick = () => navigator.share({files: [RPF]}).catch(e => { if (e.name !== 'AbortError') toast('Paylaşılamadı: ' + e.message); });
-  else { const a = st1.querySelector('#rpdl'); a.href = URL.createObjectURL(RPF); a.download = ad; }
+  const b = pv.querySelector('#pvs');
+  setTimeout(() => raporPdf(x, t).then(f => { b.textContent = 'PDF paylaş'; b.disabled = false; b.onclick = () => paylas(f); }).catch(e => { b.textContent = 'PDF yapılamadı'; toast(e.message); }), 60);
 }
 
 /* ---------- işler */
@@ -1110,7 +1166,7 @@ function entryForm(id, type){
 document.addEventListener('visibilitychange', () => { if (!document.hidden && D) load(true); });
 setInterval(() => { if (!document.hidden && D) load(true); }, 60000);
 /* Ana ekrana eklenmiş uygulama eski sürümü önbellekten açarsa yeni sürümü kendisi yükler */
-const APP_VER = '62';
+const APP_VER = '63';
 (async () => { try {
   const t = await (await fetch(location.pathname + '?ts=' + Date.now(), {cache: 'no-store'})).text();
   const m = t.match(/const APP_VER = '(\d+)'/);

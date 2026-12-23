@@ -238,6 +238,7 @@ async function undoRedo(k){
 function opLabel(op, b){
   if (op === 'sys/undo') return 'Geri al (son işlem)';
   if (op === 'sys/redo') return 'Yinele';
+  if (op === 'icra/rapor') return 'Rapor: ' + (b.name || '') + (b.client ? ' – müvekkile' : ' – ofis içi') + (b.word ? ' (Word)' : ' (PDF)');
   const t = {'job/save':'İş / duruşma: ' + (b.title || ''), 'job/done':'Yapıldı / sonuç', 'job/delete':'İş silme', 'icra/save':'İcra: ' + (b.office || '') + ' ' + (b.no || ''), 'icra/tahsilat':'Tahsilat ' + (b.amount || '') + ' TL', 'icra/tahsilat/delete':'Tahsilat silme',
     'icra/tahsilat/transfer':'Tahsilat aktarımı', 'icra/flow':'İcra adımı: ' + (b.label || b.action || ''), 'icra/islem':'İcra işlemi: ' + (b.type || ''), 'icra/islem/delete':'İcra işlemi silme', 'icra/haciz':'Haciz: ' + (b.type || ''), 'icra/haciz/delete':'Haciz silme', 'icra/delete':'İcra dosyası silme', 'job/attach':'Dosya: ' + (b.name || ''), 'icra/close':'İcra dosyası kapatma', 'maas/save':'Maaş haczi: ' + (b.person || ''), 'client/save':'Müvekkil: ' + (b.name || ''),
     'case/save':'Dosya: ' + (b.court || '') + ' ' + (b.esas || ''), 'move/save':(b.type || 'Hareket') + ' ' + (b.amount || '') + ' TL', 'move/delete':'Hareket silme', 'entry/save':(b.type || '') + ': ' + (b.category || '') + ' ' + (b.amount || '') + ' TL', 'entry/delete':'Kasa kaydı silme'}[op];
@@ -502,6 +503,75 @@ function pdfList(kind, who){
   document.body.appendChild(pv);
 }
 
+/* ---------- raporlar: Ofis İçi / Müvekkile (metin bilgisayardan hazır gelir: raporlar.json; PDF / Word'ü bilgisayar üretir) */
+let RP = null, RPF = null;
+async function readBlob(rel){
+  let r;
+  try { r = await graph('/me/drive/root:/' + encPath(rel) + ':/content'); if (r.ok) return await r.blob(); if (r.status === 404) return null; }
+  catch(e){ if (e.message === 'Giriş gerekli') throw e; }
+  const m = await graph('/me/drive/root:/' + encPath(rel) + '?$select=id,@microsoft.graph.downloadUrl');
+  if (!m.ok) return null;
+  const r2 = await fetch((await m.json())['@microsoft.graph.downloadUrl']);
+  return r2.ok ? await r2.blob() : null;
+}
+async function raporForm(key){
+  const s = openSheet('Rapor Hazırla', '<div class="card" id="rpb"><div class="mu">Raporlar okunuyor…</div></div>');
+  const box = s.querySelector('#rpb');
+  try { const t = await readFile(PATH + '/raporlar.json', true); RP = t ? JSON.parse(t) : null; } catch(e){ if (!RP) { box.innerHTML = '<div class="rt">Raporlar okunamadı: ' + esc(e.message) + '</div>'; return; } }
+  if (!RP) { box.innerHTML = '<div class="rt">Bilgisayardaki programın v104 veya üstü olması gerekiyor. Programı kapatıp yeniden açın, sonra tekrar deneyin.</div>'; return; }
+  const own = (RP.list.find(x => x.key === key) || RP.list.find(x => up(x.key) === up(key)) || {}).key || '';
+  box.innerHTML = F.sel('rpk', 'Müvekkil', [['', 'Seçin…']].concat(RP.list.map(x => [x.key, x.name + ' (' + x.n + ' dosya)'])), own) +
+    F.sel('rpt', 'Rapor türü', [['c', 'Müvekkile gönderilecek'], ['o', 'Ofis içi']], 'c') +
+    '<button class="btn" id="rpp" style="margin-top:14px">PDF hazırla ve paylaş</button><button class="btn sec" id="rpw">Word hazırla ve paylaş</button><button class="btn sec" id="rpg">Ekranda göster</button>' +
+    '<div id="rps" class="mu" style="margin-top:12px">PDF ve Word için bilgisayarda MÜREKKEP SERVER açık olmalı. Ekranda gösterme bilgisayar kapalıyken de çalışır (hazırlanma: ' + esc(RP.now) + ').</div>';
+  const pick = () => { const x = RP.list.find(y => y.key === box.querySelector('#rpk').value), t = box.querySelector('#rpt').value;
+    if (!x) { toast('Müvekkil seçin'); return null; }
+    if (!x[t]) { toast('Müvekkile raporu için tek müvekkil seçin'); return null; }
+    return {x: x, t: t}; };
+  box.querySelector('#rpg').onclick = () => { const p = pick(); if (p) raporGoster(p.x, p.t); };
+  box.querySelector('#rpp').onclick = () => { const p = pick(); if (p) raporIste(box, p.x, p.t === 'c', false); };
+  box.querySelector('#rpw').onclick = () => { const p = pick(); if (p) raporIste(box, p.x, p.t === 'c', true); };
+}
+function raporGoster(x, t){
+  const r = x[t], css = RP.css.replace(/(^|\})([^{}]+)\{/g, (m, a, sel) => a + sel.split(',').map(q => '#pv .rp ' + q.trim()).join(',') + '{');
+  const old = document.getElementById('pv'); if (old) old.remove();
+  const pv = document.createElement('div'); pv.id = 'pv';
+  pv.innerHTML = '<style>' + css + '#pv .rp th{text-transform:none;letter-spacing:0}#pv .rp .sc{overflow-x:auto;-webkit-overflow-scrolling:touch}#pv .rp table.st{min-width:1000px}@media print{#pv .rp .sc{overflow:visible}#pv .rp table.st{min-width:0}#pv .rp table.st tr{page-break-inside:auto}#pv .rp table.st td:not(.gn){page-break-inside:avoid}#pv .rp table.st td.gn{vertical-align:top}@page{size:A4 landscape;margin:9mm}}</style>' +
+    '<div class="pvbar"><button onclick="document.getElementById(\'pv\').remove()">‹ Kapat</button><b>' + esc(x.name) + '</b><button onclick="window.print()">Yazdır / PDF</button></div>' +
+    '<div class="pvb rp"><h1>' + esc(r.title) + '</h1><div class="mu">' + esc(r.sub) + '</div><div class="sc">' + r.html + '</div><div class="mu" style="margin-top:12px">Hazırlanma: ' + esc(RP.now) + '</div></div>';
+  document.body.appendChild(pv);
+}
+async function raporIste(box, x, client, word){
+  const st1 = box.querySelector('#rps'), bs = box.querySelectorAll('button'), token = uuid(), ext = word ? '.doc' : '.pdf', rel = PATH + '/raporlar/' + token;
+  const say = (m, c) => { st1.className = c || 'mu'; st1.textContent = m; };
+  bs.forEach(b => b.disabled = true); RPF = null;
+  const done = () => bs.forEach(b => b.disabled = false);
+  try {
+    const pr = send('icra/rapor', {key: x.key, name: x.name, client: client, word: word, token: token}), opId = Q[Q.length - 1].opId; await pr;
+    say('İstek bilgisayara iletildi, hazırlanıyor… (genelde 1 dakika içinde)');
+    for (let i = 0; i < 60; i++) {
+      await sleep(4000);
+      if (!box.isConnected) return;
+      const b = await readBlob(rel + ext).catch(() => null);
+      if (b && b.size > 500) { raporHazir(st1, b, x, client, word); done(); return; }
+      if (i % 3 === 2) {
+        const er = await readFile1(rel + '.txt').catch(() => null); if (er) { say(er, 'rt'); done(); return; }
+        try { const rt = JSON.parse(await readFile1(PATH + '/sonuclar.json') || '{}'), z = (rt.results || []).find(q => q.opId === opId); if (z && !z.ok) { say(/Bilinmeyen/.test(z.msg) ? 'Bilgisayardaki program eski sürüm: kapatıp yeniden açın (v104 gerekli).' : z.msg, 'rt'); done(); return; } } catch(e){}
+      }
+    }
+    say('Bilgisayardan yanıt gelmedi. MÜREKKEP SERVER açık ve OneDrive bağlı mı kontrol edin; bu arada "Ekranda göster" kullanılabilir.', 'rt');
+  } catch(e){ say(e.message, 'rt'); }
+  done();
+}
+function raporHazir(st1, blob, x, client, word){
+  const ad = (client ? 'İcra Durum Raporu - ' : 'Ofis İçi İcra Listesi - ') + x.name.replace(/[\\/:*?"<>|]/g, ' ').slice(0, 60).trim() + ' - ' + fd(iso(today())) + (word ? '.doc' : '.pdf');
+  RPF = new File([blob], ad, {type: word ? 'application/msword' : 'application/pdf'});
+  const can = navigator.canShare && navigator.canShare({files: [RPF]});
+  st1.className = ''; st1.innerHTML = '<div class="gt">✓ ' + esc(ad) + ' hazır</div>' + (can ? '<button class="btn gr" id="rpsh">Paylaş / Kaydet</button>' : '<a class="btn gr" style="display:block;text-align:center;text-decoration:none" id="rpdl">Dosyayı indir</a>');
+  if (can) st1.querySelector('#rpsh').onclick = () => navigator.share({files: [RPF]}).catch(e => { if (e.name !== 'AbortError') toast('Paylaşılamadı: ' + e.message); });
+  else { const a = st1.querySelector('#rpdl'); a.href = URL.createObjectURL(RPF); a.download = ad; }
+}
+
 /* ---------- işler */
 function vJobs(){
   const segs = [['all','Tümü'],['ONCELIKLI','Acil'],['SURELI','Süreli'],['NORMAL','Normal'],['TAKIP','Takip'],['ICRA','İcra İşleri'],['done','Yapılan']];
@@ -552,6 +622,7 @@ function vIcra(){
     if (!l.length) h += '<div class="empty">Açık icra işi yok.</div>';
     $('#main').innerHTML = h; return;
   }
+  h += '<div class="row" style="margin-bottom:8px"><button class="btn sm" onclick="raporForm(st.icraSite)">Rapor hazırla (Ofis İçi / Müvekkile)</button></div>';
   h += '<div class="row">' + siteSel() + '<select class="sel" onchange="st.icraStage=this.value;render()"><option value="">Tüm aşamalar</option>' + D.stages.map(s => '<option' + (st.icraStage === s ? ' selected' : '') + '>' + esc(s) + '</option>').join('') + '</select></div>';
   let l = D.icra.filter(f => (!st.icraSite || f.site === st.icraSite || (st.icraSite === '*' && !f.site)) && (!st.icraStage || f.stage === st.icraStage));
   const lim = iso(new Date(Date.now() + 7 * 864e5));
@@ -994,7 +1065,7 @@ function clientView(id){
   ks.forEach(k => h += '<div class="it ' + (k.status === 'Kapandı' ? '' : 'm') + '" onclick="caseForm(\'' + k.id + '\',\'' + id + '\')"><div class="tp"><span class="tg m">' + esc(k.kind) + '</span><span class="dt">' + esc(k.status) + '</span></div><div class="ttl">' + esc(k.label) + '</div><div class="mu">' + esc(k.subject) + (k.fee ? ' · ücret ' + money(k.fee) : '') + '</div></div>');
   h += '<button class="btn sec" onclick="caseForm(null,\'' + id + '\')">+ Dosya ekle</button>';
   if (js.length) { h += '<h2>Açık işler / duruşmalar <small>' + js.length + '</small></h2>'; js.forEach(j => h += jobCard(j)); }
-  if (ic.length) { h += '<h2>İcra dosyaları <small>' + ic.length + '</small></h2>'; ic.slice(0, 40).forEach(f => h += icraCard(f)); if (ic.length > 40) h += '<div class="empty">İlk 40 – tümü İcra sekmesinde (site filtresi).</div>'; }
+  if (ic.length) { h += '<h2>İcra dosyaları <small>' + ic.length + '</small></h2><button class="btn sec" onclick="raporForm(D.clients.find(x => x.id === \'' + id + '\').site || \'c:\' + D.clients.find(x => x.id === \'' + id + '\').name)">Rapor hazırla (Ofis İçi / Müvekkile)</button>'; ic.slice(0, 40).forEach(f => h += icraCard(f)); if (ic.length > 40) h += '<div class="empty">İlk 40 – tümü İcra sekmesinde (site filtresi).</div>'; }
   h += '<h2>Hesap hareketleri <small>' + ms.length + '</small></h2>';
   ms.forEach(m => { const k = D.cases.find(x => x.id === m.caseId); const plus = m.type === 'Avans Alındı';
     h += '<div class="it ' + (m.type === 'Ücret Alındı' ? 'o' : plus ? 'g' : 'r') + '" onclick="moveForm(\'' + m.id + '\',\'' + id + '\')"><div class="tp"><b>' + esc(m.type) + '</b><span class="dt">' + (plus ? '+ ' : m.type === 'Ücret Alındı' ? '' : '− ') + money(m.cents) + '</span></div><div class="mu">' + fd(m.date) + (m.desc ? ' · ' + esc(m.desc) : '') + (k ? ' · ' + esc(k.label) : '') + '</div></div>'; });
@@ -1039,7 +1110,7 @@ function entryForm(id, type){
 document.addEventListener('visibilitychange', () => { if (!document.hidden && D) load(true); });
 setInterval(() => { if (!document.hidden && D) load(true); }, 60000);
 /* Ana ekrana eklenmiş uygulama eski sürümü önbellekten açarsa yeni sürümü kendisi yükler */
-const APP_VER = '61';
+const APP_VER = '62';
 (async () => { try {
   const t = await (await fetch(location.pathname + '?ts=' + Date.now(), {cache: 'no-store'})).text();
   const m = t.match(/const APP_VER = '(\d+)'/);

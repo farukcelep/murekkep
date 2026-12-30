@@ -49,10 +49,10 @@ h3{font-size:12px;color:var(--mu);text-transform:uppercase;letter-spacing:.5px;m
 .k b{display:block;font-size:21px}.k span{font-size:12px;color:var(--mu)}
 .it{background:#fff;border:1px solid var(--ln);border-left:4px solid var(--fa);border-radius:13px;padding:10px 12px;margin:7px 0}
 .it:active{background:#faf8f5}
-.it.r{border-left-color:var(--r)}.it.o{border-left-color:var(--o)}.it.b{border-left-color:var(--b)}.it.p{border-left-color:var(--p)}.it.g{border-left-color:var(--gr)}.it.m{border-left-color:var(--m)}.it.done{opacity:.6}
+.it.r{border-left-color:var(--r)}.it.o{border-left-color:var(--o)}.it.b{border-left-color:var(--b)}.it.p{border-left-color:var(--p)}.it.g{border-left-color:var(--gr)}.it.m{border-left-color:var(--m)}.it.v{border-left-color:#5b4b8a}.it.done{opacity:.6}
 .tp{display:flex;justify-content:space-between;gap:8px;align-items:center;margin-bottom:3px}
 .tg{font-size:11px;font-weight:700;padding:2px 8px;border-radius:10px;background:#eee;white-space:nowrap}
-.tg.r{background:var(--rs);color:var(--r)}.tg.o{background:var(--os);color:var(--o)}.tg.b{background:var(--bs);color:var(--b)}.tg.p{background:var(--ps);color:var(--p)}.tg.g{background:var(--grs);color:var(--gr)}.tg.m{background:#f5eceb;color:var(--m)}
+.tg.r{background:var(--rs);color:var(--r)}.tg.o{background:var(--os);color:var(--o)}.tg.b{background:var(--bs);color:var(--b)}.tg.p{background:var(--ps);color:var(--p)}.tg.g{background:var(--grs);color:var(--gr)}.tg.m{background:#f5eceb;color:var(--m)}.tg.v{background:#efeaf7;color:#5b4b8a}
 .dt{font-size:12px;color:var(--mu);font-weight:600;text-align:right}
 .mu{color:var(--mu);font-size:13px}.rt{color:var(--r);font-size:13px;font-weight:600}.ot{color:var(--o);font-size:13px;font-weight:600}.gt{color:var(--gr);font-weight:700}
 .ttl{font-weight:650}
@@ -386,7 +386,7 @@ function searchBox(key, ph){ return '<input class="search" placeholder="' + ph +
 const match = (q, s) => { q = up(q).trim(); if (q.length < 2) return true; const h = up(s); return q.split(/\s+/).every(t => h.includes(t)); };
 
 /* ---------- kartlar */
-const jobKind = j => j.kind === 'TAKVIM' ? ['Duruşma','b'] : j.kind === 'ARABULUCULUK' ? ['Arabuluculuk','p'] : has(j,'ONCELIKLI') ? ['Acil','r'] : has(j,'SURELI') ? ['Süreli','o'] : has(j,'TAKIP') ? ['Takip','g'] : ['İş','m'];
+const jobKind = j => j.kind === 'TAKVIM' ? ['Duruşma','b'] : j.kind === 'ARABULUCULUK' ? ['Arabuluculuk','p'] : has(j,'BILIRKISI') ? ['Bilirkişilik','v'] : has(j,'ONCELIKLI') ? ['Acil','r'] : has(j,'SURELI') ? ['Süreli','o'] : has(j,'TAKIP') ? ['Takip','g'] : ['İş','m'];
 const has = (j, k) => j.kind === k || (j.tags || []).includes(k);
 const attCls = a => ({'Fiziki katılım':'b','E-duruşma':'g','Telekonferans':'g','Tevkil':'p','Mazeret':'o','Takipsiz bırak':'r'})[a] || 'm';
 function jobCard(j){
@@ -630,7 +630,7 @@ function raporGoster(x, t){
 
 /* ---------- işler */
 function vJobs(){
-  const segs = [['all','Tümü'],['ONCELIKLI','Acil'],['SURELI','Süreli'],['NORMAL','Normal'],['TAKIP','Takip'],['ICRA','İcra İşleri'],['done','Yapılan']];
+  const segs = [['all','Tümü'],['ONCELIKLI','Acil'],['SURELI','Süreli'],['BILIRKISI','Bilirkişilik'],['NORMAL','Normal'],['TAKIP','Takip'],['ICRA','İcra İşleri'],['done','Yapılan']];
   let h = searchBox('jobs', 'Ara: müvekkil, dosya, açıklama…') + '<div class="seg">' + segs.map(s => '<button class="' + (st.jobSeg === s[0] ? 'on' : '') + '" onclick="st.jobSeg=\'' + s[0] + '\';render()">' + s[1] + '</button>').join('') + '</div>';
   let l = D.jobs.filter(j => j.kind !== 'TAKVIM' && j.kind !== 'ARABULUCULUK');
   l = st.jobSeg === 'done' ? l.filter(j => j.done).sort((a, b) => (b.doneAt || '').localeCompare(a.doneAt || '')) : l.filter(j => !j.done && (st.jobSeg === 'ICRA' ? icT(j) : !icT(j) && (st.jobSeg === 'all' || has(j, st.jobSeg))));
@@ -757,7 +757,7 @@ function jobForm(id, kind){
   const k0 = j ? j.kind : (kind || 'NORMAL'), isEv = k0 === 'TAKVIM' || k0 === 'ARABULUCULUK';
   const tags = j ? [j.kind].concat(j.tags || []) : [k0 === 'TAKVIM' || k0 === 'ARABULUCULUK' ? 'NORMAL' : k0];
   let h = '<div class="card">' + F.chips('jmode', 'Kayıt türü', [['IS','İş'],['TAKVIM','Duruşma'],['ARABULUCULUK','Arabuluculuk']], [isEv ? k0 : 'IS']) +
-    '<div id="jcat">' + F.chips('jtags', 'Bölüm (birden fazla seçilebilir)', [['ONCELIKLI','Acil'],['SURELI','Süreli'],['NORMAL','Normal'],['TAKIP','Takip']], tags, true) + '</div>' +
+    '<div id="jcat">' + F.chips('jtags', 'Bölüm (birden fazla seçilebilir)', [['ONCELIKLI','Acil'],['SURELI','Süreli'],['NORMAL','Normal'],['TAKIP','Takip'],['BILIRKISI','Bilirkişilik']], tags, true) + '</div>' +
     '<div class="row"><div>' + F.date('jdate', 'Tarih / son gün', j ? j.date : '') + '</div><div id="jtw">' + F.time('jtime', 'Saat', j ? j.time : '') + '</div></div>' +
     F.text('jtitle', isEv ? 'Mahkeme / yer' : 'Dosya / müvekkil', j ? j.title : '', isEv ? 'Örn. Büyükçekmece 3. Asliye Hukuk' : 'Örn. Yurdagül Saka – 2026/902') +
     F.text('jfile', isEv ? 'Esas no – taraflar' : 'Dosya no (isteğe bağlı)', j ? j.file : '') +
@@ -777,7 +777,7 @@ function jobForm(id, kind){
     if (ev) { const cur = CH('jattend')[0] || (j ? j.attend : ''); const opts = md === 'ARABULUCULUK' ? D.medAttend : D.durAttend; attBox.innerHTML = F.chips('jattend', 'Katılım şekli', opts || [], [cur]); } };
   s.querySelector('#jmode').onchipchange = sync; sync();
   s.querySelector('#jsave').onclick = () => { const md = CH('jmode')[0] || 'IS';
-    save('job/save', {id: j ? j.id : '', kind: md === 'IS' ? 'NORMAL' : md, tags: CH('jtags'), date: V('jdate'), time: V('jtime'), title: V('jtitle'), file: V('jfile'), detail: V('jdetail'), assignee: V('jas'), attend: md === 'IS' ? '' : (CH('jattend')[0] || '')}); };
+    save('job/save', {id: j ? j.id : '', kind: md === 'IS' ? 'NORMAL' : md, tags: (t => t.includes('BILIRKISI') && !t.includes('SURELI') ? ['SURELI'].concat(t) : t)(CH('jtags')), date: V('jdate'), time: V('jtime'), title: V('jtitle'), file: V('jfile'), detail: V('jdetail'), assignee: V('jas'), attend: md === 'IS' ? '' : (CH('jattend')[0] || '')}); };
   const fileOf = id => { const e = s.querySelector('#' + id); return e && e.files && e.files[0]; };
   const up = async (inp, role) => { const f = fileOf(inp); if (!f) { s.querySelector('.err').textContent = 'Dosya seçin'; return; } try { toast('Yükleniyor…'); await uploadAttach(j.id, f, role); toast(role === 'minutes' ? 'Tutanak gönderildi · bilgisayar işleyecek' : 'Belge gönderildi'); closeAll(); render(); if (role === 'minutes' && j.kind === 'ARABULUCULUK') medMainForm(j, j.doneReason, null); } catch(e){ s.querySelector('.err').textContent = e.message; } };
   if (s.querySelector('#jminok')) s.querySelector('#jminok').onclick = () => up('jmin', 'minutes');
@@ -1166,7 +1166,7 @@ function entryForm(id, type){
 document.addEventListener('visibilitychange', () => { if (!document.hidden && D) load(true); });
 setInterval(() => { if (!document.hidden && D) load(true); }, 60000);
 /* Ana ekrana eklenmiş uygulama eski sürümü önbellekten açarsa yeni sürümü kendisi yükler */
-const APP_VER = '63';
+const APP_VER = '64';
 (async () => { try {
   const t = await (await fetch(location.pathname + '?ts=' + Date.now(), {cache: 'no-store'})).text();
   const m = t.match(/const APP_VER = '(\d+)'/);
